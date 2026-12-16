@@ -1,10 +1,10 @@
-# llm-quantization-lab
+# LLM weight quantization in NumPy
 
 Five LLM weight-quantization techniques — **RTN, GPTQ, AWQ, LLM.int8(), and QAT** — implemented from scratch in pure NumPy and compared head-to-head on the same synthetic transformer layer.
 
 ## What this is and why
 
-Quantization maps FP16 weights onto a small integer grid (`2^b` levels — 16 at 4-bit) using a scale factor derived from the tensor's dynamic range. That's how a 70B model shrinks from ~140 GB to ~35 GB. The catch: past roughly 6-7B parameters, a tiny fraction (~0.1%) of hidden dimensions systematically carries activations 20-100x larger than everything else. One magnitude-60 value among unit-scale values stretches the scale factor so far that the rest of the tensor collapses onto a handful of grid levels.
+Quantization maps FP16 weights onto a small integer grid ($`2^b`$ levels — 16 at 4-bit) using a scale factor derived from the tensor's dynamic range. That's how a 70B model shrinks from ~140 GB to ~35 GB. The catch: past roughly 6-7B parameters, a tiny fraction (~0.1%) of hidden dimensions systematically carries activations 20-100x larger than everything else. One magnitude-60 value among unit-scale values stretches the scale factor so far that the rest of the tensor collapses onto a handful of grid levels.
 
 Every serious quantization method is a different answer to that outlier problem:
 
@@ -22,26 +22,17 @@ The demo makes each trade-off measurable: outlier-induced SQNR collapse, per-ten
 
 | File | Responsibility |
 |---|---|
-| `quantlab/core.py` | Shared primitives: symmetric scales (per-tensor / per-channel), quantize/dequantize/fake-quant, MSE / SQNR / memory metrics. Everything else builds on this. |
-| `quantlab/rtn.py` | Round-to-nearest baseline + `outlier_collapse_demo` (one huge activation vs SQNR). |
-| `quantlab/gptq.py` | GPTQ-style sequential quantization with inverse-Hessian error compensation (classic single-pass formulation). |
-| `quantlab/awq.py` | AWQ-style activation-aware channel scaling with alpha grid search; function-preserving scaled forward. |
-| `quantlab/llm_int8.py` | Outlier-dimension detection, vector-wise INT8 matmul, mixed-precision decomposition forward. |
-| `quantlab/qat.py` | Tiny MLP with manual backprop; FP32 pretrain → PTQ → QAT fine-tune with STE. |
-| `demo.py` | Builds a synthetic outlier-ridden layer, runs all five techniques, prints the comparison table. |
+| [`quantlab/core.py`](quantlab/core.py) | Shared primitives: symmetric scales (per-tensor / per-channel), quantize/dequantize/fake-quant, MSE / SQNR / memory metrics. Everything else builds on this. |
+| [`quantlab/rtn.py`](quantlab/rtn.py) | Round-to-nearest baseline + `outlier_collapse_demo` (one huge activation vs SQNR). |
+| [`quantlab/gptq.py`](quantlab/gptq.py) | GPTQ-style sequential quantization with inverse-Hessian error compensation (classic single-pass formulation). |
+| [`quantlab/awq.py`](quantlab/awq.py) | AWQ-style activation-aware channel scaling with alpha grid search; function-preserving scaled forward. |
+| [`quantlab/llm_int8.py`](quantlab/llm_int8.py) | Outlier-dimension detection, vector-wise INT8 matmul, mixed-precision decomposition forward. |
+| [`quantlab/qat.py`](quantlab/qat.py) | Tiny MLP with manual backprop; FP32 pretrain → PTQ → QAT fine-tune with STE. |
+| [`demo.py`](demo.py) | Builds a synthetic outlier-ridden layer, runs all five techniques, prints the comparison table. |
 
 How the pieces fit: `core.py` supplies the grid math; each technique module implements one intervention strategy on top of it; `demo.py` feeds all of them the same weights + calibration activations and scores every output against the FP reference.
 
-```mermaid
-flowchart LR
-    A["synthetic layer<br/>W (256x256) + activations<br/>with outlier dims"] --> B[core.py<br/>grid / scales / metrics]
-    B --> C1[rtn.py]
-    B --> C2[gptq.py<br/>+ calibration H^-1]
-    B --> C3[awq.py<br/>+ salient scaling]
-    B --> C4[llm_int8.py<br/>FP16/INT8 split]
-    B --> C5[qat.py<br/>fake-quant training]
-    C1 & C2 & C3 & C4 & C5 --> D["demo.py<br/>SQNR / MSE / memory table"]
-```
+![LLM weight quantization in NumPy workflow from synthetic layer to demo.py](docs/architecture.svg)
 
 ## Run it
 
